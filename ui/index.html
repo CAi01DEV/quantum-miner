@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QUANTUM MINER</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+<div>
+<h1>QUANTUM <span>MINER</span></h1>
+<small>QBTC / LINUX MINING CENTER</small>
+</div>
+<small>v0.1.0 ALPHA</small>
+</header>
+
+<div id="status">Connecting to engine...</div>
+
+<section class="metrics">
+<article><label>HASHRATE</label><strong id="rate">0.00 MH/s</strong></article>
+<article><label>ACCEPTED</label><strong id="accepted">0</strong></article>
+<article><label>REJECTED</label><strong id="rejected">0</strong></article>
+<article><label>GPU TEMPERATURE</label><strong id="gpu">--</strong></article>
+<article><label>CPU TEMPERATURE</label><strong id="cpu">--</strong></article>
+<article><label>SESSION</label><strong id="elapsed">0 s</strong></article>
+</section>
+
+<section class="panel">
+<h2>Mining configuration</h2>
+<p>AMD Radeon / OpenCL / Rusticl</p>
+<label for="pool">POOL URL</label>
+<input id="pool" value="stratum+tcp://veinpool.fr:3481">
+<label for="address">QBTC PAYOUT ADDRESS</label>
+<input id="address" placeholder="Enter your QBTC address" spellcheck="false">
+</section>
+
+<section class="panel">
+<h2 class="green">Thermal protection</h2>
+<p>GPU limit: 78°C | CPU limit: 85°C</p>
+<small>Automatic stop on temperature limit or sensor failure.</small>
+</section>
+
+
+<dialog id="risk-dialog">
+<h2 class="warning">Mining safety notice</h2>
+<p>Mining increases power consumption, heat and hardware usage.</p>
+<p>QUANTUM MINER is experimental software. Thermal protection
+cannot guarantee hardware safety.</p>
+<p>You are responsible for monitoring your system while mining.</p>
+<p>GPU limit: 78°C | CPU limit: 85°C</p>
+<div class="actions">
+<button id="risk-cancel">CANCEL</button>
+<button id="risk-accept">I ACCEPT THE RISKS</button>
+</div>
+</dialog>
+
+
+<div class="actions">
+<button id="start" disabled>START MINING</button>
+<button id="stop" disabled>STOP</button>
+</div>
+
+<section class="panel">
+<h2>Mining console</h2>
+<pre id="logs">Waiting for mining engine...</pre>
+</section>
+
+<section class="panel">
+<details>
+<summary>Credits & voluntary donations</summary>
+<p>Original mining engine by GodConsole — MIT License.</p>
+<code>qbtc16udq46jjtmt42a46gazdnva8lavhd60lyttwmz8muujruu45fjuqpnkw9v</code>
+<p>Linux community adaptation by CAi01DEV.</p>
+<code>qbtc1hphe04tw5nfx8lnjy4qa5jfksyyg6te4m92urykd7szs88y3lqqslp3qne</code>
+</details>
+</section>
+
+<footer>Unofficial community project · Experimental · Use at your own risk</footer>
+</main>
+</body>
+</html>

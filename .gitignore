@@ -1,0 +1,10 @@
+target/
+node_modules/
+src-tauri/bin/
+*.bak
+*.bak-*
+*.backup-*
+*.log
+*.deb
+*.AppImage
+.env

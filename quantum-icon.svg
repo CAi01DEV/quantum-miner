@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect x="40" y="40" width="944" height="944"
+rx="190" fill="#14171d"/>
+<rect x="230" y="230" width="564" height="564"
+rx="80" fill="none" stroke="#f7931a" stroke-width="46"/>
+<circle cx="495" cy="490" r="155"
+fill="none" stroke="#f7931a" stroke-width="65"/>
+<path d="M560 565L700 705"
+stroke="#f7931a" stroke-width="65" stroke-linecap="round"/>
+<path d="M350 125V230M512 125V230M674 125V230
+M350 794V899M512 794V899M674 794V899
+M125 350H230M125 512H230M125 674H230
+M794 350H899M794 512H899M794 674H899"
+stroke="#f7931a" stroke-width="28"/>
+</svg>

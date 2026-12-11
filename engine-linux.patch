@@ -1,0 +1,156 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 5645a60..29a5b26 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2980,6 +2980,7 @@ dependencies = [
+  "indexmap",
+  "inquire",
+  "lazy_static",
++ "libloading",
+  "libp2p",
+  "loom",
+  "ml-dsa",
+diff --git a/cuda/qbtc_sha256_miner.cl b/cuda/qbtc_sha256_miner.cl
+index c2c132f..933183f 100644
+--- a/cuda/qbtc_sha256_miner.cl
++++ b/cuda/qbtc_sha256_miner.cl
+@@ -9,7 +9,7 @@
+ //
+ // Header: timestamp(8BE)|prev(32)|merkle(32)|commit(32)|nonce(8BE)|target(8BE) = 120 B
+ 
+-#pragma OPENCL EXTENSION cl_khr_int64_base_atomics : enable
++// Portable OpenCL 32-bit atomic result flag
+ 
+ typedef struct {
+     uint a11, e11, b11, c11, d11, f11, g11, h11;
+@@ -106,7 +106,7 @@ __kernel void qbtc_mine_kernel(
+     const uint slo,                 // nonce_lo start
+     const uint len,                 // range length
+     const uint tot,                 // global size
+-    volatile __global ulong* __restrict found,
++    volatile __global uint* __restrict found,
+     volatile __global int*   __restrict stopf,
+     __constant const uint* __restrict KW3)
+ {
+@@ -118,14 +118,14 @@ __kernel void qbtc_mine_kernel(
+     for (uint it = 0; it < cnt; it++, nlo += tot) {
+         if ((it & (STOP_CHECK_INTERVAL - 1u)) == 0u) {
+             if (*stopf) return;
+-            if (*found != 0xFFFFFFFFFFFFFFFFUL) return;
++            if (atomic_add(found, 0u) != 0u) return;
+         }
+         uint h0, h1;
+         pow_hash(P, KW3, nlo, &h0, &h1);
+         if (h0 < P->cmp_hi || (h0 == P->cmp_hi && h1 <= P->cmp_lo)) {
+-            atom_cmpxchg((volatile __global ulong*)found,
+-                         0xFFFFFFFFFFFFFFFFUL,
+-                         ((ulong)P->nhi << 32) | (ulong)nlo);
++            if (atomic_cmpxchg(found, 0u, 1u) == 0u) {
++                found[1] = nlo;
++            }
+             return;
+         }
+     }
+diff --git a/cuda/qbtc_sha256_miner_opencl.c b/cuda/qbtc_sha256_miner_opencl.c
+index 00f348d..00d1674 100644
+--- a/cuda/qbtc_sha256_miner_opencl.c
++++ b/cuda/qbtc_sha256_miner_opencl.c
+@@ -185,16 +185,6 @@ int qbtc_cl_init_device(int dev) {
+     ClDev* d = &g_devs[dev];
+     if (d->ctx) return 0;  // already initialised
+ 
+-    // The kernel publishes its result with a 64-bit atomic compare-exchange.
+-    char ext[4096];
+-    ext[0] = 0;
+-    clGetDeviceInfo(d->device, CL_DEVICE_EXTENSIONS, sizeof(ext) - 1, ext, NULL);
+-    ext[sizeof(ext) - 1] = 0;
+-    if (!strstr(ext, "cl_khr_int64_base_atomics")) {
+-        fprintf(stderr, "[OpenCL] Device %d lacks cl_khr_int64_base_atomics, skipping.\n", dev);
+-        return -1;
+-    }
+-
+     cl_int err;
+     d->ctx = clCreateContext(NULL, 1, &d->device, NULL, NULL, &err);
+     if (err != CL_SUCCESS) return -1;
+@@ -240,7 +230,7 @@ int qbtc_cl_init_device(int dev) {
+                               sizeof(kw3), kw3, &err);
+     if (err != CL_SUCCESS) return -1;
+ 
+-    d->d_found  = clCreateBuffer(d->ctx, CL_MEM_READ_WRITE, sizeof(cl_ulong), NULL, &err);
++    d->d_found  = clCreateBuffer(d->ctx, CL_MEM_READ_WRITE, 2 * sizeof(cl_uint), NULL, &err);
+     if (err != CL_SUCCESS) return -1;
+     d->d_stop   = clCreateBuffer(d->ctx, CL_MEM_READ_WRITE, sizeof(cl_int),   NULL, &err);
+     if (err != CL_SUCCESS) return -1;
+@@ -276,7 +266,7 @@ int qbtc_cl_mine_on(int dev, const uint8_t* h120, uint64_t tu64,
+               | ((uint32_t)p[2] << 8)  | (uint32_t)p[3];
+     }
+ 
+-    cl_ulong sen = 0xFFFFFFFFFFFFFFFFULL;
++    cl_uint sen[2] = {0, 0};
+     cl_int   zero = 0;
+     cl_int err;
+     if (clEnqueueWriteBuffer(d->queue, d->d_found, CL_TRUE, 0, sizeof(sen),  &sen, 0, NULL, NULL) != CL_SUCCESS) return -3;
+@@ -323,9 +313,9 @@ int qbtc_cl_mine_on(int dev, const uint8_t* h120, uint64_t tu64,
+         if (err != CL_SUCCESS) return -1;
+         if (clFinish(d->queue) != CL_SUCCESS) return -1;
+ 
+-        cl_ulong res = 0;
++        cl_uint res[2] = {0, 0};
+         if (clEnqueueReadBuffer(d->queue, d->d_found, CL_TRUE, 0, sizeof(res), &res, 0, NULL, NULL) != CL_SUCCESS) return -5;
+-        if (res != 0xFFFFFFFFFFFFFFFFULL) { *out = (uint64_t)res; return 0; }
++        if (res[0]) { *out = ((uint64_t)nhi << 32) | res[1]; return 0; }
+ 
+         cur += len;
+         remaining -= len;
+@@ -347,4 +337,49 @@ void qbtc_cl_shutdown(void) {
+         if (d->ctx)      { clReleaseContext(d->ctx);        d->ctx = NULL; }
+     }
+     g_enumerated = 0;
+-}
+\ No newline at end of file
++}
++/* OpenCL PCI identification - Linux community fix. */
++#include <CL/cl_ext.h>
++
++int qbtc_cl_device_pci(int dev, char *buf, int n)
++{
++    if (!buf || n <= 0)
++        return -1;
++
++    buf[0] = '\0';
++
++    if (dev < 0 || dev >= QBTC_MAX_DEV)
++        return -1;
++
++    if (enumerate_once() != 0 || !g_devs[dev].device)
++        return -1;
++
++#ifdef CL_DEVICE_PCI_BUS_INFO_KHR
++    cl_device_pci_bus_info_khr pci = {0};
++
++    cl_int rc = clGetDeviceInfo(
++        g_devs[dev].device,
++        CL_DEVICE_PCI_BUS_INFO_KHR,
++        sizeof(pci),
++        &pci,
++        NULL
++    );
++
++    if (rc == CL_SUCCESS) {
++        int len = snprintf(
++            buf, (size_t)n,
++            "%04x:%02x:%02x.%x",
++            (unsigned)pci.pci_domain,
++            (unsigned)pci.pci_bus,
++            (unsigned)pci.pci_device,
++            (unsigned)pci.pci_function
++        );
++
++        if (len >= 0 && len < n)
++            return 0;
++    }
++#endif
++
++    buf[0] = '\0';
++    return -1;
++}
